@@ -20,6 +20,13 @@ struct SettingsView: View {
 
     private var accent: Color { AccentStyle(rawValue: accentRaw)?.color ?? AccentStyle.ember.color }
 
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "\(version) (\(build))"
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ScreenHeader(eyebrow: "Система", title: "Настройки", onBack: onBack)
@@ -183,7 +190,7 @@ struct SettingsView: View {
                     SectionLabel(text: "О приложении")
                     VStack(alignment: .leading, spacing: 12) {
                         aboutRow("Продукт", "PARADIGM · временная ось")
-                        aboutRow("Версия", "1.0 (1)")
+                        aboutRow("Версия", appVersion)
                         aboutRow("Автор", "AND1XX")
                         aboutRow("Telegram", "Leonard0_A")
                         Text("PARADIGM — личная система координат для принципов, правил, идей и задач. Всё хранится только на этом устройстве.")

@@ -25,6 +25,18 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Run unit tests
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for v in d.values() for x in v if x.get('isAvailable') and x['name'].startswith('iPhone')))")
+          echo "Using simulator: $UDID"
+          xcodebuild test \
+            -project PARADIGM.xcodeproj \
+            -scheme PARADIGM \
+            -destination "id=$UDID" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
       - name: Build unsigned app
         run: |
           xcodebuild \

@@ -63,15 +63,21 @@ struct TimelineRulerView: View {
     }
 
     private func drawRuler(context: GraphicsContext, size: CGSize) {
-        guard viewport.pixelsPerDay > 0 else { return }
+        guard viewport.pixelsPerDay.isFinite,
+              viewport.pixelsPerDay > 0,
+              viewport.offsetX.isFinite,
+              viewport.viewportWidth.isFinite,
+              size.width.isFinite else {
+            return
+        }
         let width = size.width
         let height = size.height
         let start = viewport.visibleStartDay()
         let end = viewport.visibleEndDay()
         let months = viewport.monthsBlend(autoLevels: autoLevels)
         let days = viewport.daysBlend(autoLevels: autoLevels)
-        let startDate = Cal.date(fromDayIndex: Int(start.rounded(.down)))
-        let endDate = Cal.date(fromDayIndex: Int(end.rounded(.up)))
+        let startDate = Cal.date(fromDayIndex: TimelineMath.dayIndex(from: start))
+        let endDate = Cal.date(fromDayIndex: TimelineMath.dayIndex(from: end))
 
         let baseLine = Path { p in
             p.move(to: CGPoint(x: 0, y: height - 1))
@@ -231,6 +237,16 @@ private struct OverviewRail: View {
             let maxDay = max(active.map(\.endDay).max() ?? today, today + 365)
             let span = CGFloat(max(1, maxDay - minDay + 1))
             Canvas { ctx, size in
+                guard viewport.pixelsPerDay.isFinite,
+                      viewport.pixelsPerDay > 0,
+                      viewport.offsetX.isFinite,
+                      viewport.viewportWidth.isFinite,
+                      width.isFinite,
+                      width > 1,
+                      size.width.isFinite,
+                      size.height.isFinite else {
+                    return
+                }
                 let midY = size.height / 2
                 var line = Path()
                 line.move(to: CGPoint(x: 0, y: midY))
@@ -246,8 +262,8 @@ private struct OverviewRail: View {
                     let rect = CGRect(x: x1, y: midY - 2.5, width: max(1.5, x2 - x1), height: 5)
                     ctx.fill(Path(roundedRect: rect, cornerRadius: 2.5), with: .color(task.id == selectedID ? ParadigmColors.bone : Color(hex: task.colorHex)))
                 }
-                let visStart = max(minDay, Int(viewport.visibleStartDay()))
-                let visEnd = min(maxDay, Int(viewport.visibleEndDay()))
+                let visStart = max(minDay, TimelineMath.dayIndex(from: viewport.visibleStartDay()))
+                let visEnd = min(maxDay, TimelineMath.dayIndex(from: viewport.visibleEndDay()))
                 let left = map(visStart)
                 let right = map(visEnd)
                 let window = CGRect(x: left, y: midY - 9, width: max(10, right - left), height: 18)

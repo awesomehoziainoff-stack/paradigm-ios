@@ -245,21 +245,49 @@ struct TimelineScreen: View {
     }
 
     private var centerDate: Date {
-        guard timeline.pixelsPerDay > 0 else { return Date() }
+        guard timeline.pixelsPerDay.isFinite,
+              timeline.pixelsPerDay > 0,
+              timeline.viewportWidth.isFinite,
+              timeline.viewportWidth > 0 else {
+            return Date()
+        }
         return timeline.date(atX: timeline.viewportWidth / 2)
     }
 
     private func yearRangeLabel(_ date: Date) -> String {
-        let start = Cal.date(fromDayIndex: Int(timeline.visibleStartDay().rounded(.down)))
-        let end = Cal.date(fromDayIndex: Int(timeline.visibleEndDay().rounded(.up)))
+        // During the first layout pass the timeline has no viewport yet:
+        // pixelsPerDay is 0, so the visible range is NaN. Converting NaN to Int
+        // traps with EXC_BREAKPOINT. Fall back to the current year instead.
+        guard timeline.pixelsPerDay.isFinite,
+              timeline.pixelsPerDay > 0,
+              timeline.viewportWidth.isFinite,
+              timeline.viewportWidth > 0,
+              timeline.offsetX.isFinite else {
+            return String(Cal.calendar.component(.year, from: date))
+        }
+
+        let startIndex = TimelineMath.dayIndex(from: timeline.visibleStartDay())
+        let endIndex = TimelineMath.dayIndex(from: timeline.visibleEndDay())
+        let start = Cal.date(fromDayIndex: startIndex)
+        let end = Cal.date(fromDayIndex: endIndex)
         let sy = Cal.calendar.component(.year, from: start)
         let ey = Cal.calendar.component(.year, from: end)
-        return sy != ey ? "\(sy) — \(ey)" : String(Cal.calendar.component(.year, from: date))
+        if sy != ey {
+            return "\(sy) — \(ey)"
+        }
+        return String(Cal.calendar.component(.year, from: date))
     }
 
     private func openNewEditor() {
-        let topRow = Int((-timeline.offsetY) / density.laneHeight)
-        newTaskRow = timeline.offsetY < -density.laneHeight * 0.6 && topRow > 0 ? topRow : -1
+        let laneHeight = max(1, density.laneHeight)
+        guard timeline.offsetY.isFinite else {
+            newTaskRow = -1
+            editorTask = nil
+            editorPresented = true
+            return
+        }
+        let topRow = TimelineMath.dayIndex(from: Double((-timeline.offsetY) / laneHeight))
+        newTaskRow = timeline.offsetY < -laneHeight * 0.6 && topRow > 0 ? topRow : -1
         editorTask = nil
         editorPresented = true
     }
@@ -272,6 +300,7 @@ struct TimelineScreen: View {
 
     private func cycleLevel() {
         let conventionalWidth = timeline.viewportWidth
+        guard conventionalWidth.isFinite, conventionalWidth > 0 else { return }
         let target: CGFloat
         if timeline.daysBlend(autoLevels: autoLevels) > 0.5 {
             target = conventionalWidth / 365.2425 * 0.72
@@ -280,8 +309,9 @@ struct TimelineScreen: View {
         } else {
             target = max(conventionalWidth / 365.2425 * 1.18, 0.8)
         }
+        guard target.isFinite, target > 0 else { return }
         withAnimation(.easeInOut(duration: 0.4)) {
-            timeline.setScale(target, anchorX: timeline.viewportWidth / 2)
+            timeline.setScale(target, anchorX: conventionalWidth / 2)
         }
     }
 
@@ -484,12 +514,19 @@ private struct TimelineGrid: View {
 
     var body: some View {
         Canvas { context, size in
-            guard viewport.pixelsPerDay > 0 else { return }
-            let laneHeight = density.laneHeight
-            let firstRow = max(0, Int((-viewport.offsetY) / laneHeight) - 1)
-            let lastRow = Int((size.height - viewport.offsetY) / laneHeight) + 2
+            guard viewport.pixelsPerDay.isFinite,
+                  viewport.pixelsPerDay > 0,
+                  viewport.offsetX.isFinite,
+                  viewport.offsetY.isFinite,
+                  size.width.isFinite,
+                  size.height.isFinite else {
+                return
+            }
+            let laneHeight = max(1, density.laneHeight)
+            let firstRow = max(0, TimelineMath.dayIndex(from: Double((-viewport.offsetY) / laneHeight)) - 1)
+            let lastRow = max(firstRow, TimelineMath.dayIndex(from: Double((size.height - viewport.offsetY) / laneHeight)) + 2)
 
-            for row in firstRow...max(firstRow, lastRow) {
+            for row in firstRow...lastRow {
                 let y = 14 + viewport.offsetY + CGFloat(row) * laneHeight
                 if y > size.height || y + laneHeight < 0 { continue }
                 if row % 2 == 1 {
@@ -515,8 +552,8 @@ private struct TimelineGrid: View {
             if showGrid {
                 let start = viewport.visibleStartDay()
                 let end = viewport.visibleEndDay()
-                let startDate = Cal.date(fromDayIndex: Int(start.rounded(.down)))
-                let endDate = Cal.date(fromDayIndex: Int(end.rounded(.up)))
+                let startDate = Cal.date(fromDayIndex: TimelineMath.dayIndex(from: start))
+                let endDate = Cal.date(fromDayIndex: TimelineMath.dayIndex(from: end))
                 let months = viewport.monthsBlend(autoLevels: autoLevels)
                 let days = viewport.daysBlend(autoLevels: autoLevels)
 
@@ -648,8 +685,8 @@ private struct TimelineTaskNode: View {
                     dragOffset = value.translation
                 }
                 .onEnded { value in
-                    let dayDelta = Int((value.translation.width / viewport.pixelsPerDay).rounded())
-                    let rowDelta = Int((value.translation.height / laneHeight).rounded())
+                    let dayDelta = TimelineMath.dayIndex(from: Double(value.translation.width / max(viewport.pixelsPerDay, 0.0001)))
+                    let rowDelta = TimelineMath.dayIndex(from: Double(value.translation.height / max(laneHeight, 1)))
                     dragOffset = .zero
                     dragging = false
                     if dayDelta != 0 || rowDelta != 0 {

@@ -225,11 +225,13 @@ enum Cal {
     }
 
     static func dayIndex(_ date: Date) -> Int {
-        calendar.dateComponents([.day], from: startOfDay(anchor), to: startOfDay(date)).day ?? 0
+        let value = calendar.dateComponents([.day], from: startOfDay(anchor), to: startOfDay(date)).day ?? 0
+        return TimelineMath.clampDayIndex(value)
     }
 
     static func date(fromDayIndex index: Int) -> Date {
-        calendar.date(byAdding: .day, value: index, to: startOfDay(anchor)) ?? anchor
+        let safeIndex = TimelineMath.clampDayIndex(index)
+        return calendar.date(byAdding: .day, value: safeIndex, to: startOfDay(anchor)) ?? anchor
     }
 
     static func daysBetween(_ start: Date, _ end: Date) -> Int {
