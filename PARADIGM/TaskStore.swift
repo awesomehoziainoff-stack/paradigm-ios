@@ -33,6 +33,7 @@ final class TaskStore: ObservableObject {
         clean.title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
         clean.start = Cal.startOfDay(task.start)
         clean.end = Cal.startOfDay(max(task.start, task.end))
+        if clean.row >= 0 { clean.row = min(clean.row, 9999) }
         clean.updatedAt = Date()
         if clean.title.isEmpty { return }
         if let index = tasks.firstIndex(where: { $0.id == clean.id }) {
@@ -130,10 +131,20 @@ final class TaskStore: ObservableObject {
             loaded = true
             return
         }
-        tasks = decoded
+        tasks = decoded.map(sanitize)
         sortTasks()
         loaded = true
         autoArchiveExpired()
+    }
+
+    private func sanitize(_ task: ParadigmTask) -> ParadigmTask {
+        var clean = task
+        clean.title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.title.isEmpty { clean.title = "Без названия" }
+        clean.start = Cal.startOfDay(task.start)
+        clean.end = Cal.startOfDay(max(task.start, task.end))
+        if clean.row >= 0 { clean.row = min(clean.row, 9999) }
+        return clean
     }
 
     private func save() {
